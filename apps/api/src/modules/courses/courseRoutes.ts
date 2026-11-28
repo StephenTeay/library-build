@@ -4,6 +4,7 @@ import {
   getEnrolledCourses,
   getCourseById,
   enrollInCourse,
+  unenrollFromCourse,
   getCourseReserves,
   addCourseReserve,
   removeCourseReserve,
@@ -34,8 +35,9 @@ courseRouter.put('/:id', authenticate, requireRole('REGISTRAR', 'LIBRARIAN', 'HO
 // 6. Delete course (Registrar, Librarian, HOD)
 courseRouter.delete('/:id', authenticate, requireRole('REGISTRAR', 'LIBRARIAN', 'HOD'), deleteCourse);
 
-// 7. Enroll in a course
+// 7. Enroll / Drop a course
 courseRouter.post('/:id/enroll', authenticate, enrollInCourse);
+courseRouter.delete('/:id/enroll', authenticate, unenrollFromCourse);
 
 // 8. Course Reserves (Physical/Digital Syllabus Reading Lists)
 courseRouter.get('/:id/reserves', authenticate, getCourseReserves);

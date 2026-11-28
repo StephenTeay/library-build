@@ -152,6 +152,22 @@ describe('Staff Management & Bulk Book Import Tests', () => {
       expect(res.body.temporary_password).toBeDefined();
     });
 
+    it('PATCH /api/staff/:id: Allows updating staff full_name, email, role, and department', async () => {
+      const res = await request(app)
+        .patch(`/api/staff/${createdStaffId}`)
+        .set('Authorization', `Bearer ${librarianToken}`)
+        .send({
+          full_name: 'Prof. John Updated HOD',
+          email: 'test.hod.updated@fss.ng',
+          role: 'HOD',
+          department_id: deptCsId,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.staff.full_name).toBe('Prof. John Updated HOD');
+      expect(res.body.staff.email).toBe('test.hod.updated@fss.ng');
+    });
+
     it('PATCH /api/staff/:id: Allows Librarian to suspend an active staff member', async () => {
       const res = await request(app)
         .patch(`/api/staff/${createdStaffId}`)

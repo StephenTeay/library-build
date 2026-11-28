@@ -16,22 +16,26 @@ export async function getAllCourses(req: Request, res: Response): Promise<void> 
   `;
   const params: any[] = [];
 
-  // If HOD or Lecturer or Level Coordinator, filter to their department if not Registrar
-  if (user.role === 'HOD' || user.role === 'LEVEL_COORDINATOR') {
-    params.push(user.departmentId);
-    queryText += ` WHERE c.department_id = $${params.length}`;
-  } else if (user.role === 'LECTURER') {
-    // If lecturer, show assigned courses or department courses
-    params.push(user.userId);
-    queryText += ` WHERE ca.lecturer_id = $${params.length}`;
-    if (user.departmentId) {
-      params.push(user.departmentId);
-      queryText += ` OR c.department_id = $${params.length}`;
-    }
-  } else if (user.role === 'STUDENT') {
-    if (user.departmentId) {
+  const browseAll = req.query.browse === 'all';
+
+  // If HOD or Lecturer or Level Coordinator, filter to their department if not Registrar (unless browsing all)
+  if (!browseAll) {
+    if (user.role === 'HOD' || user.role === 'LEVEL_COORDINATOR') {
       params.push(user.departmentId);
       queryText += ` WHERE c.department_id = $${params.length}`;
+    } else if (user.role === 'LECTURER') {
+      // If lecturer, show assigned courses or department courses
+      params.push(user.userId);
+      queryText += ` WHERE ca.lecturer_id = $${params.length}`;
+      if (user.departmentId) {
+        params.push(user.departmentId);
+        queryText += ` OR c.department_id = $${params.length}`;
+      }
+    } else if (user.role === 'STUDENT') {
+      if (user.departmentId) {
+        params.push(user.departmentId);
+        queryText += ` WHERE c.department_id = $${params.length}`;
+      }
     }
   }
 
@@ -166,6 +170,26 @@ export async function enrollInCourse(req: Request, res: Response): Promise<void>
     res.status(200).json({ message: 'Enrolled successfully', courseId });
   } catch (err: any) {
     res.status(500).json({ error: 'Enrollment Error', message: err.message });
+  }
+}
+
+export async function unenrollFromCourse(req: Request, res: Response): Promise<void> {
+  const courseId = Number(req.params.id);
+  const user = req.user!;
+
+  if (!courseId) {
+    res.status(400).json({ error: 'Bad Request', message: 'Valid course ID required' });
+    return;
+  }
+
+  try {
+    await pool.query(
+      `DELETE FROM enrollments WHERE student_id = $1 AND course_id = $2`,
+      [user.userId, courseId]
+    );
+    res.status(200).json({ message: 'Dropped course successfully', courseId });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Unenrollment Error', message: err.message });
   }
 }
 

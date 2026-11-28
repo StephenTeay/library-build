@@ -80,7 +80,7 @@ export const ReaderModal: React.FC<ReaderModalProps> = ({
   const handleResetZoom = () => setZoom(100);
 
   return (
-    <div className={`fixed inset-0 z-50 flex flex-col ${getThemeClasses()} overflow-hidden`}>
+    <div className={`fixed inset-0 z-50 flex flex-col ${getThemeClasses()} overflow-hidden animate-scale-in`}>
       {/* Top Reader Bar */}
       <header className="flex items-center justify-between px-4 py-2.5 bg-slate-900 text-white border-b border-slate-800 flex-shrink-0 gap-3">
         {/* Resource Meta */}
@@ -239,8 +239,34 @@ export const ReaderModal: React.FC<ReaderModalProps> = ({
             className={`w-full h-full max-w-6xl rounded-lg border shadow-xs overflow-hidden flex flex-col ${getViewerContainerClasses()}`}
             style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center', transition: 'transform 0.15s ease-out' }}
           >
+            {resource.external_url?.includes('arxiv.org') && (
+              <div className="bg-amber-950/80 border-b border-amber-800 px-4 py-2 flex items-center justify-between text-xs text-amber-200 shrink-0">
+                <span>arXiv restricts direct embedding. Reading via FSS streaming proxy.</span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={resource.external_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                  >
+                    <span>↗ Open in New Tab</span>
+                  </a>
+                  <a
+                    href={`/api/aggregator/pdf-proxy?url=${encodeURIComponent(resource.external_url)}&download=true`}
+                    download
+                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded font-semibold text-[11px] flex items-center gap-1 border border-slate-700 transition-colors"
+                  >
+                    <span>📥 Download</span>
+                  </a>
+                </div>
+              </div>
+            )}
             <iframe
-              src={resource.external_url!}
+              src={
+                resource.external_url?.includes('arxiv.org')
+                  ? `/api/aggregator/pdf-proxy?url=${encodeURIComponent(resource.external_url)}`
+                  : resource.external_url!
+              }
               title={resource.title}
               className="w-full h-full flex-1 border-0"
             />

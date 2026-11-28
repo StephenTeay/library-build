@@ -9,11 +9,15 @@ import {
   viewResource,
   getCourseResources,
   deleteResource,
+  searchAllResources,
 } from './resourceController.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireRole } from '../../middleware/roleScope.js';
 
 export const resourceRouter = Router();
+
+// Global resource discovery & catalog search across departments
+resourceRouter.get('/', authenticate, searchAllResources);
 
 // Presigned upload URL generation (Lecturer assigned, HOD, Registrar)
 resourceRouter.post(

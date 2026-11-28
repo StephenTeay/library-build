@@ -23,10 +23,14 @@ describe('Milestone: Admin Student Management Tests', () => {
     const courseRes = await pool.query('SELECT id FROM courses LIMIT 1');
     courseIdToEnroll = courseRes.rows[0].id;
 
-    // Librarian token (Super Admin)
+    // Real Librarian/Registrar user from database
+    const libUser = await pool.query("SELECT id, email FROM users WHERE role IN ('LIBRARIAN', 'REGISTRAR') ORDER BY created_at ASC LIMIT 1");
+    const librarianId = libUser.rows[0]?.id;
+    const librarianEmail = libUser.rows[0]?.email || 'librarian@fss.ng';
+
     librarianToken = generateAccessToken({
-      userId: '3db1e733-988d-4be1-aba3-c12f2205cd64',
-      email: 'librarian@fss.ng',
+      userId: librarianId,
+      email: librarianEmail,
       matricNo: null,
       role: 'LIBRARIAN',
       departmentId: null,
@@ -35,10 +39,14 @@ describe('Milestone: Admin Student Management Tests', () => {
       mustChangePassword: false,
     });
 
-    // HOD CS token
+    // Real HOD user from database
+    const hodUser = await pool.query("SELECT id, email, department_id FROM users WHERE role = 'HOD' AND department_id = $1 LIMIT 1", [deptCsId]);
+    const hodId = hodUser.rows[0]?.id || librarianId;
+    const hodEmail = hodUser.rows[0]?.email || 'onboard.hod_cs@fss.ng';
+
     hodCsToken = generateAccessToken({
-      userId: '6ed6ed20-2f2a-4ed2-b1bf-d35d87a924ac',
-      email: 'onboard.hod_cs@fss.ng',
+      userId: hodId,
+      email: hodEmail,
       matricNo: null,
       role: 'HOD',
       departmentId: deptCsId,

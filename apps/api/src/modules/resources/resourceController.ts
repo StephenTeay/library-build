@@ -427,17 +427,41 @@ export async function getCourseResources(req: Request, res: Response): Promise<v
     return;
   }
 
-  const resources = await pool.query(
-    `SELECT lr.id, lr.course_id, lr.title, lr.description, lr.resource_type, lr.visibility,
-            lr.r2_key, lr.size_bytes, lr.mime_type, lr.external_url, lr.video_id, lr.start_seconds,
-            lr.metadata_json, lr.created_at, u.full_name as uploader_name
-     FROM learning_resources lr
-     LEFT JOIN users u ON lr.uploaded_by = u.id
-     WHERE lr.course_id = $1 AND lr.is_confirmed = TRUE
-     ORDER BY lr.created_at DESC;`,
-    [courseId]
-  );
+  const { limit, page, type, q } = req.query;
 
+  let query = `
+    SELECT lr.id, lr.course_id, lr.title, lr.description, lr.resource_type, lr.visibility,
+           lr.r2_key, lr.size_bytes, lr.mime_type, lr.external_url, lr.video_id, lr.start_seconds,
+           lr.metadata_json, lr.created_at, u.full_name as uploader_name
+    FROM learning_resources lr
+    LEFT JOIN users u ON lr.uploaded_by = u.id
+    WHERE lr.course_id = $1 AND lr.is_confirmed = TRUE
+  `;
+  const params: any[] = [courseId];
+  let pIdx = 2;
+
+  if (type && type !== 'ALL') {
+    query += ` AND lr.resource_type = $${pIdx++}`;
+    params.push(type);
+  }
+
+  if (q && String(q).trim()) {
+    query += ` AND (lr.title ILIKE $${pIdx} OR lr.description ILIKE $${pIdx})`;
+    params.push(`%${String(q).trim()}%`);
+    pIdx++;
+  }
+
+  query += ` ORDER BY lr.created_at DESC`;
+
+  // Apply default limit (100) or explicit limit up to 1000 to keep responses fast
+  const limitNum = limit !== undefined ? Math.min(1000, Math.max(1, Number(limit) || 100)) : 100;
+  const pageNum = Math.max(1, Number(page) || 1);
+  const offset = (pageNum - 1) * limitNum;
+
+  query += ` LIMIT $${pIdx++} OFFSET $${pIdx++}`;
+  params.push(limitNum, offset);
+
+  const resources = await pool.query(query, params);
   res.status(200).json({ resources: resources.rows });
 }
 
@@ -550,4 +574,118 @@ export async function watermarkDownloadResource(req: Request, res: Response): Pr
     }
   }
 }
+
+export async function searchAllResources(req: Request, res: Response): Promise<void> {
+  const { q, department_id, course_id, type, page, limit } = req.query;
+
+  const pageNum = Math.max(1, Number(page) || 1);
+  const limitNum = Math.min(200, Math.max(1, Number(limit) || 30));
+  const offset = (pageNum - 1) * limitNum;
+
+  let query = `
+    SELECT lr.id, lr.course_id, lr.title, lr.description, lr.resource_type, lr.visibility,
+           lr.r2_key, lr.size_bytes, lr.mime_type, lr.external_url, lr.video_id, lr.start_seconds,
+           lr.metadata_json, lr.created_at,
+           c.code as course_code, c.title as course_title,
+           d.id as department_id, d.code as department_code, d.name as department_name
+    FROM learning_resources lr
+    JOIN courses c ON lr.course_id = c.id
+    JOIN departments d ON c.department_id = d.id
+    WHERE lr.is_confirmed = TRUE
+  `;
+  const params: any[] = [];
+  let pIdx = 1;
+
+  if (department_id && department_id !== 'ALL') {
+    const deptStr = String(department_id).trim();
+    if (/^\d+$/.test(deptStr)) {
+      query += ` AND d.id = $${pIdx++}`;
+      params.push(Number(deptStr));
+    } else {
+      query += ` AND UPPER(d.code) = UPPER($${pIdx++})`;
+      params.push(deptStr);
+    }
+  }
+
+  if (course_id) {
+    query += ` AND c.id = $${pIdx++}`;
+    params.push(Number(course_id));
+  }
+
+  if (type && type !== 'ALL') {
+    query += ` AND lr.resource_type = $${pIdx++}`;
+    params.push(type);
+  }
+
+  if (q && String(q).trim()) {
+    query += ` AND (lr.title ILIKE $${pIdx} OR lr.description ILIKE $${pIdx})`;
+    params.push(`%${String(q).trim()}%`);
+    pIdx++;
+  }
+
+  let countQuery = `
+    SELECT COUNT(*)::int as total
+    FROM learning_resources lr
+    JOIN courses c ON lr.course_id = c.id
+    JOIN departments d ON c.department_id = d.id
+    WHERE lr.is_confirmed = TRUE
+  `;
+  const countParams: any[] = [];
+  let cpIdx = 1;
+
+  if (department_id && department_id !== 'ALL') {
+    const deptStr = String(department_id).trim();
+    if (/^\d+$/.test(deptStr)) {
+      countQuery += ` AND d.id = $${cpIdx++}`;
+      countParams.push(Number(deptStr));
+    } else {
+      countQuery += ` AND UPPER(d.code) = UPPER($${cpIdx++})`;
+      countParams.push(deptStr);
+    }
+  }
+  if (course_id) {
+    countQuery += ` AND c.id = $${cpIdx++}`;
+    countParams.push(Number(course_id));
+  }
+  if (type && type !== 'ALL') {
+    countQuery += ` AND lr.resource_type = $${cpIdx++}`;
+    countParams.push(type);
+  }
+  if (q && String(q).trim()) {
+    countQuery += ` AND (lr.title ILIKE $${cpIdx} OR lr.description ILIKE $${cpIdx})`;
+    countParams.push(`%${String(q).trim()}%`);
+    cpIdx++;
+  }
+
+  query += ` ORDER BY lr.created_at DESC LIMIT $${pIdx++} OFFSET $${pIdx++}`;
+  params.push(limitNum, offset);
+
+  try {
+    const [resourcesRes, countRes] = await Promise.all([
+      pool.query(query, params),
+      pool.query(countQuery, countParams),
+    ]);
+
+    const totalCount = countRes.rows[0]?.total || 0;
+    const totalPages = Math.ceil(totalCount / limitNum);
+
+    res.status(200).json({
+      resources: resourcesRes.rows,
+      totalCount,
+      page: pageNum,
+      limit: limitNum,
+      totalPages,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: totalCount,
+        totalPages,
+      },
+    });
+  } catch (err: any) {
+    console.error('[ResourceController] searchAllResources error:', err);
+    res.status(500).json({ error: 'Database Error', message: err.message });
+  }
+}
+
 

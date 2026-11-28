@@ -3,6 +3,29 @@ import crypto from 'crypto';
 import { pool } from '../../db/pool.js';
 import { hashPassword } from '../auth/password.js';
 
+async function recordStudentAudit(
+  userId: string | undefined,
+  action: string,
+  targetId: string,
+  ip: string,
+  details: any
+) {
+  try {
+    let validUserId: string | null = null;
+    if (userId) {
+      const u = await pool.query('SELECT id FROM users WHERE id = $1', [userId]);
+      if (u.rows.length > 0) validUserId = userId;
+    }
+    await pool.query(
+      `INSERT INTO audit_logs (user_id, action, target_type, target_id, ip_address, details_json)
+       VALUES ($1, $2, 'USER', $3, $4, $5)`,
+      [validUserId, action, targetId, ip, JSON.stringify(details)]
+    );
+  } catch (err) {
+    console.warn('[StudentController] Audit log write skipped:', err);
+  }
+}
+
 export async function listStudents(req: Request, res: Response): Promise<void> {
   const actor = req.user!;
   const { q, search, department_id, level, programme, status } = req.query;
@@ -248,11 +271,10 @@ export async function createStudent(req: Request, res: Response): Promise<void> 
     );
 
     // Audit log
-    await client.query(
-      `INSERT INTO audit_logs (user_id, action, target_type, target_id, ip_address, details_json)
-       VALUES ($1, 'STUDENT_CREATE', 'USER', $2, $3, $4)`,
-      [actor.userId, newStudent.id, req.ip || 'unknown', JSON.stringify({ email: newStudent.email, created_by: actor.email })]
-    );
+    await recordStudentAudit(actor.userId, 'STUDENT_CREATE', newStudent.id, req.ip || 'unknown', {
+      email: newStudent.email,
+      created_by: actor.email,
+    });
 
     await client.query('COMMIT');
 
@@ -345,11 +367,10 @@ export async function updateStudent(req: Request, res: Response): Promise<void> 
     );
 
     // Audit log
-    await pool.query(
-      `INSERT INTO audit_logs (user_id, action, target_type, target_id, ip_address, details_json)
-       VALUES ($1, 'STUDENT_UPDATE', 'USER', $2, $3, $4)`,
-      [actor.userId, studentId, req.ip || 'unknown', JSON.stringify({ updated_by: actor.email, changes: req.body })]
-    );
+    await recordStudentAudit(actor.userId, 'STUDENT_UPDATE', studentId, req.ip || 'unknown', {
+      updated_by: actor.email,
+      changes: req.body,
+    });
 
     res.status(200).json({
       message: 'Student details updated successfully.',
@@ -392,11 +413,10 @@ export async function updateStudentStatus(req: Request, res: Response): Promise<
     );
 
     // Audit log
-    await pool.query(
-      `INSERT INTO audit_logs (user_id, action, target_type, target_id, ip_address, details_json)
-       VALUES ($1, 'STUDENT_STATUS_UPDATE', 'USER', $2, $3, $4)`,
-      [actor.userId, studentId, req.ip || 'unknown', JSON.stringify({ new_status: status, updated_by: actor.email })]
-    );
+    await recordStudentAudit(actor.userId, 'STUDENT_STATUS_UPDATE', studentId, req.ip || 'unknown', {
+      new_status: status,
+      updated_by: actor.email,
+    });
 
     res.status(200).json({
       message: `Student account status updated to ${status}.`,
@@ -445,11 +465,9 @@ export async function resetStudentPassword(req: Request, res: Response): Promise
     );
 
     // Audit log
-    await pool.query(
-      `INSERT INTO audit_logs (user_id, action, target_type, target_id, ip_address, details_json)
-       VALUES ($1, 'STUDENT_PASSWORD_RESET', 'USER', $2, $3, $4)`,
-      [actor.userId, studentId, req.ip || 'unknown', JSON.stringify({ reset_by: actor.email })]
-    );
+    await recordStudentAudit(actor.userId, 'STUDENT_PASSWORD_RESET', studentId, req.ip || 'unknown', {
+      reset_by: actor.email,
+    });
 
     res.status(200).json({
       message: 'Temporary password generated successfully.',
@@ -593,11 +611,10 @@ export async function deleteStudent(req: Request, res: Response): Promise<void> 
     await pool.query('DELETE FROM users WHERE id = $1 AND role = \'STUDENT\'', [studentId]);
 
     // Audit log
-    await pool.query(
-      `INSERT INTO audit_logs (user_id, action, target_type, target_id, ip_address, details_json)
-       VALUES ($1, 'STUDENT_DELETE', 'USER', $2, $3, $4)`,
-      [actor.userId, studentId, req.ip || 'unknown', JSON.stringify({ deleted_student: student, deleted_by: actor.email })]
-    );
+    await recordStudentAudit(actor.userId, 'STUDENT_DELETE', studentId, req.ip || 'unknown', {
+      deleted_student: student,
+      deleted_by: actor.email,
+    });
 
     res.status(200).json({
       message: `Student account for ${student.full_name} (${student.email}) has been permanently deleted.`,

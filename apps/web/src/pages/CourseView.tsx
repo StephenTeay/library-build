@@ -265,28 +265,40 @@ export const CourseView: React.FC = () => {
 
   const filteredResources = resources.filter((r) => {
     if (resourceFilter === 'ALL') return true;
-    if (resourceFilter === 'DOCUMENTS') return ['DOCUMENT', 'SLIDE', 'PAST_QUESTION', 'NOTEBOOK', 'SPREADSHEET', 'CASE_STUDY'].includes(r.resource_type);
-    if (resourceFilter === 'LABS') return ['CODE', 'DATASET', 'TOPOLOGY'].includes(r.resource_type);
+    if (resourceFilter === 'NOTEBOOK') return r.resource_type === 'NOTEBOOK';
+    if (resourceFilter === 'SPREADSHEET') return r.resource_type === 'SPREADSHEET';
+    if (resourceFilter === 'TOPOLOGY') return r.resource_type === 'TOPOLOGY';
+    if (resourceFilter === 'CODE') return r.resource_type === 'CODE';
+    if (resourceFilter === 'DATASET') return r.resource_type === 'DATASET';
+    if (resourceFilter === 'CASE_STUDY') return r.resource_type === 'CASE_STUDY';
     if (resourceFilter === 'VIDEOS') return r.resource_type === 'VIDEO';
+    if (resourceFilter === 'DOCUMENTS') return ['DOCUMENT', 'SLIDE', 'PAST_QUESTION'].includes(r.resource_type);
     if (resourceFilter === 'EXTERNAL') return Boolean(r.external_url) || r.resource_type === 'EXTERNAL_LINK';
     return true;
   });
 
   const getFormatBadge = (type: string) => {
     switch (type) {
+      case 'NOTEBOOK':
+        return { label: 'JUPYTER NOTEBOOK', icon: '📓', bg: 'bg-amber-50 text-amber-900 border-amber-300' };
+      case 'SPREADSHEET':
+        return { label: 'SPREADSHEET MODEL', icon: '📊', bg: 'bg-emerald-50 text-emerald-900 border-emerald-300' };
+      case 'TOPOLOGY':
+        return { label: 'TOPOLOGY LAB', icon: '🔌', bg: 'bg-cyan-50 text-cyan-900 border-cyan-300' };
+      case 'CODE':
+        return { label: 'SOURCE CODE', icon: '💻', bg: 'bg-indigo-50 text-indigo-800 border-indigo-200' };
+      case 'DATASET':
+        return { label: 'DATASET', icon: '📋', bg: 'bg-purple-50 text-purple-900 border-purple-200' };
+      case 'CASE_STUDY':
+        return { label: 'CASE STUDY', icon: '📁', bg: 'bg-slate-100 text-slate-800 border-slate-300' };
+      case 'VIDEO':
+        return { label: 'VIDEO LECTURE', icon: '▶', bg: 'bg-rose-50 text-rose-800 border-rose-200' };
       case 'DOCUMENT':
       case 'SLIDE':
       case 'PAST_QUESTION':
-        return { label: 'PDF', bg: 'bg-rose-50 text-rose-700 border-rose-200' };
-      case 'VIDEO':
-        return { label: 'VIDEO', bg: 'bg-purple-50 text-purple-700 border-purple-200' };
-      case 'CODE':
-        return { label: 'CODE', bg: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
-      case 'DATASET':
-      case 'SPREADSHEET':
-        return { label: 'DATASET', bg: 'bg-amber-50 text-amber-800 border-amber-200' };
+        return { label: 'DOCUMENT / PDF', icon: '📄', bg: 'bg-blue-50 text-blue-800 border-blue-200' };
       default:
-        return { label: type, bg: 'bg-slate-100 text-slate-700 border-slate-200' };
+        return { label: type, icon: '📄', bg: 'bg-slate-100 text-slate-700 border-slate-200' };
     }
   };
 
@@ -418,25 +430,39 @@ export const CourseView: React.FC = () => {
       {activeTab === 'RESOURCES' && (
         <div className="space-y-4">
           {/* Category Filter Pills */}
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
             {[
-              { id: 'ALL', label: 'All Materials' },
-              { id: 'DOCUMENTS', label: 'Lecture Notes & Slides' },
-              { id: 'LABS', label: 'Code & Datasets' },
-              { id: 'VIDEOS', label: 'Video Lectures' },
-              { id: 'EXTERNAL', label: 'External Links & Portals' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setResourceFilter(f.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors min-h-[36px] cursor-pointer border ${
-                  resourceFilter === f.id
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
+              { id: 'ALL', label: 'All Materials', count: resources.length },
+              { id: 'NOTEBOOK', label: '📓 Jupyter Notebooks', count: resources.filter((r) => r.resource_type === 'NOTEBOOK').length },
+              { id: 'SPREADSHEET', label: '📊 Spreadsheets & Models', count: resources.filter((r) => r.resource_type === 'SPREADSHEET').length },
+              { id: 'TOPOLOGY', label: '🔌 Topology & Labs', count: resources.filter((r) => r.resource_type === 'TOPOLOGY').length },
+              { id: 'CODE', label: '💻 Code & Scripts', count: resources.filter((r) => r.resource_type === 'CODE').length },
+              { id: 'DATASET', label: '📋 Datasets', count: resources.filter((r) => r.resource_type === 'DATASET').length },
+              { id: 'DOCUMENTS', label: '📄 Lecture Notes & Slides', count: resources.filter((r) => ['DOCUMENT', 'SLIDE', 'PAST_QUESTION'].includes(r.resource_type)).length },
+              { id: 'VIDEOS', label: '▶ Video Lectures', count: resources.filter((r) => r.resource_type === 'VIDEO').length },
+              { id: 'CASE_STUDY', label: '📁 Case Studies', count: resources.filter((r) => r.resource_type === 'CASE_STUDY').length },
+              { id: 'EXTERNAL', label: '🌐 External Links', count: resources.filter((r) => Boolean(r.external_url) || r.resource_type === 'EXTERNAL_LINK').length },
+            ]
+              .filter((f) => f.id === 'ALL' || f.count > 0)
+              .map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setResourceFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors min-h-[36px] cursor-pointer border flex items-center gap-1.5 ${
+                    resourceFilter === f.id
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{f.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                      resourceFilter === f.id ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {f.count}
+                  </span>
+                </button>
             ))}
           </div>
 
@@ -466,13 +492,14 @@ export const CourseView: React.FC = () => {
                 return (
                   <div
                     key={res.id}
-                    className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 shadow-xs transition-shadow hover:shadow-sm"
+                    className="academic-card academic-card-interactive p-4 sm:p-5"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="space-y-1.5 flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-sm border uppercase tracking-wider ${badge.bg}`}>
-                            {badge.label}
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-sm border uppercase tracking-wider flex items-center gap-1 ${badge.bg}`}>
+                            <span>{badge.icon}</span>
+                            <span>{badge.label}</span>
                           </span>
                           {res.size_bytes && (
                             <span className="text-xs text-slate-500 font-mono tabular-nums">
@@ -499,7 +526,116 @@ export const CourseView: React.FC = () => {
 
                       {/* Action Buttons */}
                       <div className="flex flex-wrap items-center gap-2 flex-shrink-0 pt-2 sm:pt-0">
-                        {youtubeId ? (
+                        {/* 1. JUPYTER NOTEBOOKS */}
+                        {res.resource_type === 'NOTEBOOK' && (
+                          <>
+                            {res.external_url && (
+                              <a
+                                href={
+                                  res.external_url.includes('github.com')
+                                    ? `https://colab.research.google.com/github/${res.external_url.replace('https://github.com/', '')}`
+                                    : res.external_url
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs"
+                                title="Open interactive notebook directly in Google Colab"
+                              >
+                                <span>🚀</span>
+                                <span>Open in Colab</span>
+                              </a>
+                            )}
+                            <button
+                              onClick={() => setReadingResource(res)}
+                              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs cursor-pointer"
+                              title="Inspect notebook code and cells in browser"
+                            >
+                              <span>📖</span>
+                              <span>Inspect in UI</span>
+                            </button>
+                          </>
+                        )}
+
+                        {/* 2. SPREADSHEETS */}
+                        {res.resource_type === 'SPREADSHEET' && (
+                          <>
+                            {res.external_url && (
+                              <a
+                                href={res.external_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs"
+                                title="Open financial model or statistical workbook"
+                              >
+                                <span>📊</span>
+                                <span>Open Model</span>
+                              </a>
+                            )}
+                            {res.r2_key && (
+                              <button
+                                onClick={() => handleDownload(res.id, res.title)}
+                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1"
+                              >
+                                <span>📥</span>
+                                <span>Download Sheet</span>
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        {/* 3. TOPOLOGY & LABS */}
+                        {res.resource_type === 'TOPOLOGY' && (
+                          <>
+                            {res.external_url && (
+                              <a
+                                href={res.external_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 bg-cyan-700 hover:bg-cyan-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs"
+                                title="Open topology simulation or Packet Tracer lab guide"
+                              >
+                                <span>🔌</span>
+                                <span>Launch Lab</span>
+                              </a>
+                            )}
+                            <button
+                              onClick={() => setReadingResource(res)}
+                              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs cursor-pointer"
+                            >
+                              <span>📖</span>
+                              <span>Lab Manual</span>
+                            </button>
+                          </>
+                        )}
+
+                        {/* 4. DATASETS */}
+                        {res.resource_type === 'DATASET' && (
+                          <>
+                            {res.external_url ? (
+                              <a
+                                href={res.external_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs"
+                                title="Download raw dataset archive or open repository"
+                              >
+                                <span>📥</span>
+                                <span>Download Data</span>
+                              </a>
+                            ) : res.r2_key ? (
+                              <button
+                                onClick={() => handleDownload(res.id, res.title)}
+                                className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs"
+                              >
+                                <span>📥</span>
+                                <span>Download CSV</span>
+                              </button>
+                            ) : null}
+                          </>
+                        )}
+
+                        {/* 5. VIDEOS (YOUTUBE / DIRECT) */}
+                        {youtubeId && (
                           <>
                             <button
                               onClick={() => setReadingResource({ ...res, video_id: youtubeId })}
@@ -509,25 +645,6 @@ export const CourseView: React.FC = () => {
                               <span>▶</span>
                               <span>Watch in Browser</span>
                             </button>
-
-                            <button
-                              onClick={() =>
-                                setCitationItem({
-                                  title: res.title,
-                                  courseCode: course?.code,
-                                  courseTitle: course?.title,
-                                  author: res.uploader_name || course?.lecturer_name,
-                                  year: new Date(res.created_at).getFullYear(),
-                                  resourceType: res.resource_type,
-                                })
-                              }
-                              className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold border border-slate-200 transition-colors min-h-[36px] flex items-center gap-1 cursor-pointer"
-                              title="Generate Academic Citation"
-                            >
-                              <span>📜</span>
-                              <span>Cite</span>
-                            </button>
-
                             {res.external_url && (
                               <a
                                 href={res.external_url}
@@ -540,7 +657,10 @@ export const CourseView: React.FC = () => {
                               </a>
                             )}
                           </>
-                        ) : res.r2_key ? (
+                        )}
+
+                        {/* 6. R2 DOCUMENTS & GENERAL FILES */}
+                        {!['NOTEBOOK', 'SPREADSHEET', 'TOPOLOGY', 'DATASET'].includes(res.resource_type) && !youtubeId && res.r2_key && (
                           <>
                             <button
                               onClick={() => setReadingResource(res)}
@@ -569,67 +689,11 @@ export const CourseView: React.FC = () => {
                             >
                               {cachingId === res.id ? 'Saving...' : isCached ? 'Remove Offline' : 'Save Offline'}
                             </button>
-
-                            <button
-                              onClick={() =>
-                                setCitationItem({
-                                  title: res.title,
-                                  courseCode: course?.code,
-                                  courseTitle: course?.title,
-                                  author: res.uploader_name || course?.lecturer_name,
-                                  year: new Date(res.created_at).getFullYear(),
-                                  resourceType: res.resource_type,
-                                })
-                              }
-                              className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold border border-slate-200 transition-colors min-h-[36px] flex items-center gap-1"
-                              title="Generate Academic Citation"
-                            >
-                              <span>📜</span>
-                              <span>Cite</span>
-                            </button>
                           </>
-                        ) : isExternalPdf ? (
-                          <>
-                            <button
-                              onClick={() => setReadingResource(res)}
-                              className="px-3 py-1.5 bg-emerald-900 hover:bg-emerald-800 text-white rounded-md text-xs font-semibold transition-colors min-h-[36px] flex items-center gap-1.5 shadow-xs cursor-pointer"
-                              title="Read PDF in browser"
-                            >
-                              <span>📖</span>
-                              <span>Read in Browser</span>
-                            </button>
+                        )}
 
-                            <button
-                              onClick={() =>
-                                setCitationItem({
-                                  title: res.title,
-                                  courseCode: course?.code,
-                                  courseTitle: course?.title,
-                                  author: res.uploader_name || course?.lecturer_name,
-                                  year: new Date(res.created_at).getFullYear(),
-                                  resourceType: res.resource_type,
-                                })
-                              }
-                              className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold border border-slate-200 transition-colors min-h-[36px] flex items-center gap-1 cursor-pointer"
-                              title="Generate Academic Citation"
-                            >
-                              <span>📜</span>
-                              <span>Cite</span>
-                            </button>
-
-                            {res.external_url && (
-                              <a
-                                href={res.external_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="p-2 border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-md text-xs transition-colors shrink-0"
-                                title="Open original document link"
-                              >
-                                <span>↗</span>
-                              </a>
-                            )}
-                          </>
-                        ) : res.external_url ? (
+                        {/* 7. EXTERNAL PDF & WEB LINKS */}
+                        {!['NOTEBOOK', 'SPREADSHEET', 'TOPOLOGY', 'DATASET'].includes(res.resource_type) && !youtubeId && !res.r2_key && res.external_url && (
                           <>
                             <button
                               onClick={() => setReadingResource(res)}
@@ -644,12 +708,42 @@ export const CourseView: React.FC = () => {
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-md text-xs font-semibold transition-colors min-h-[36px]"
+                              title="Open original document in new tab"
                             >
-                              <span>Open External</span>
+                              <span>Open in New Tab</span>
                               <span>↗</span>
                             </a>
+                            {(res.external_url.includes('arxiv.org') || res.external_url.endsWith('.pdf')) && (
+                              <a
+                                href={`/api/aggregator/pdf-proxy?url=${encodeURIComponent(res.external_url)}&download=true`}
+                                download
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-md text-xs font-semibold transition-colors min-h-[36px]"
+                                title="Download and persist PDF locally"
+                              >
+                                <span>📥 Download PDF</span>
+                              </a>
+                            )}
                           </>
-                        ) : null}
+                        )}
+
+                        {/* 8. UNIVERSAL CITATION BUTTON */}
+                        <button
+                          onClick={() =>
+                            setCitationItem({
+                              title: res.title,
+                              courseCode: course?.code,
+                              courseTitle: course?.title,
+                              author: res.uploader_name || course?.lecturer_name,
+                              year: new Date(res.created_at).getFullYear(),
+                              resourceType: res.resource_type,
+                            })
+                          }
+                          className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-semibold border border-slate-200 transition-colors min-h-[36px] flex items-center gap-1 cursor-pointer"
+                          title="Generate Academic Citation"
+                        >
+                          <span>📜</span>
+                          <span>Cite</span>
+                        </button>
                       </div>
                     </div>
 

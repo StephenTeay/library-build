@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { Pencil } from 'lucide-react';
 import { api } from '../services/api';
 import { StaffMember, UserRole } from '../types';
 
 const DEPARTMENTS = [
   { id: 1, code: 'CS', name: 'Computer Science' },
-  { id: 2, code: 'ST', name: 'Statistics' },
-  { id: 3, code: 'MTH', name: 'Mathematics' },
-  { id: 4, code: 'SLT', name: 'Science Laboratory Technology' },
-  { id: 5, code: 'BA', name: 'Business Administration' },
-  { id: 6, code: 'ACC', name: 'Accounting' },
+  { id: 2, code: 'AI', name: 'Artificial Intelligence' },
+  { id: 3, code: 'NCC', name: 'Networking & Cloud Computing' },
+  { id: 4, code: 'STA', name: 'Statistics' },
+  { id: 5, code: 'ACC', name: 'Accountancy' },
+  { id: 6, code: 'BA', name: 'Business Administration' },
 ];
 
 export const StaffManagement: React.FC = () => {
@@ -31,6 +32,53 @@ export const StaffManagement: React.FC = () => {
   // Success Credential Modal
   const [createdCredentials, setCreatedCredentials] = useState<{ email: string; tempPass: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+
+  // Edit Staff Modal State
+  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('LECTURER');
+  const [editDeptId, setEditDeptId] = useState<number | ''>('');
+  const [editLevel, setEditLevel] = useState<number | ''>('');
+  const [editStatus, setEditStatus] = useState<'ACTIVE' | 'SUSPENDED'>('ACTIVE');
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  const openEditModal = (s: StaffMember) => {
+    setEditingStaff(s);
+    setEditFullName(s.full_name || '');
+    setEditEmail(s.email || '');
+    setEditRole(s.role);
+    setEditDeptId(s.department_id || '');
+    setEditLevel(s.level || '');
+    setEditStatus((s.status as 'ACTIVE' | 'SUSPENDED') || 'ACTIVE');
+  };
+
+  const handleUpdateStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff) return;
+    setIsUpdating(true);
+    setActionMessage(null);
+
+    try {
+      const payload: any = {
+        full_name: editFullName.trim(),
+        email: editEmail.trim(),
+        role: editRole,
+        status: editStatus,
+        department_id: ['HOD', 'LEVEL_COORDINATOR', 'LECTURER'].includes(editRole) && editDeptId ? Number(editDeptId) : null,
+        level: editRole === 'LEVEL_COORDINATOR' && editLevel ? Number(editLevel) : null,
+      };
+
+      await api.patch(`/staff/${editingStaff.id}`, payload);
+      setActionMessage({ type: 'success', text: `Updated profile for ${payload.full_name}.` });
+      setEditingStaff(null);
+      fetchStaff();
+    } catch (err: any) {
+      setActionMessage({ type: 'error', text: err.message || 'Failed to update staff member' });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
 
   const fetchStaff = async () => {
     try {
@@ -335,6 +383,14 @@ export const StaffManagement: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                         <button
+                          onClick={() => openEditModal(s)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 bg-white border border-emerald-200 rounded transition-colors cursor-pointer"
+                          title="Edit Staff Details"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
                           onClick={() => handleResetPassword(s)}
                           className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 rounded hover:bg-slate-50 transition-colors cursor-pointer"
                         >
@@ -536,6 +592,132 @@ export const StaffManagement: React.FC = () => {
             >
               Done & Close
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Staff Modal */}
+      {editingStaff && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900">Edit Staff Information</h3>
+                <p className="text-xs text-slate-500">Update name, institutional email, role, department, or status.</p>
+              </div>
+              <button
+                onClick={() => setEditingStaff(null)}
+                className="text-slate-400 hover:text-slate-700 text-xl font-bold p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateStaff} className="space-y-4 text-xs sm:text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Institutional Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Role *</label>
+                  <select
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as UserRole)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  >
+                    <option value="LECTURER">Lecturer / Faculty</option>
+                    <option value="HOD">Head of Department (HOD)</option>
+                    <option value="LEVEL_COORDINATOR">Level Coordinator</option>
+                    <option value="LIBRARY_STAFF">Library Staff</option>
+                    <option value="LIBRARIAN">Chief Librarian</option>
+                    <option value="REGISTRAR">Registrar (Admin)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Account Status</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as 'ACTIVE' | 'SUSPENDED')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="SUSPENDED">SUSPENDED</option>
+                  </select>
+                </div>
+              </div>
+
+              {['HOD', 'LEVEL_COORDINATOR', 'LECTURER'].includes(editRole) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+                    <select
+                      value={editDeptId}
+                      onChange={(e) => setEditDeptId(e.target.value ? Number(e.target.value) : '')}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                    >
+                      <option value="">-- Select Dept --</option>
+                      {DEPARTMENTS.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {editRole === 'LEVEL_COORDINATOR' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned Level</label>
+                      <select
+                        value={editLevel}
+                        onChange={(e) => setEditLevel(e.target.value ? Number(e.target.value) : '')}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                      >
+                        <option value="">All Levels</option>
+                        <option value={1}>Year 1 (ND1 / HND1)</option>
+                        <option value={2}>Year 2 (ND2 / HND2)</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingStaff(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdating}
+                  className="px-4 py-2 bg-emerald-900 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {isUpdating ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

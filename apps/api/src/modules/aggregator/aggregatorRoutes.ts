@@ -1,7 +1,19 @@
 import { Router, Request, Response } from 'express';
 import { authenticate } from '../../middleware/auth.js';
+import fs from 'fs';
+import path from 'path';
 
 export const aggregatorRouter = Router();
+
+// Persistent PDF cache directory for arXiv and academic preprints
+const PDF_CACHE_DIR = path.join(process.cwd(), '.cache', 'persisted_pdfs');
+try {
+  if (!fs.existsSync(PDF_CACHE_DIR)) {
+    fs.mkdirSync(PDF_CACHE_DIR, { recursive: true });
+  }
+} catch {
+  // Ignored if exists
+}
 
 export interface AggregatorItem {
   id: string;
@@ -100,6 +112,7 @@ async function fetchArxiv(q: string, maxResults = 6): Promise<AggregatorItem[]> 
         // Derive clean arxiv ID and direct PDF link
         const cleanId = rawId.replace(/^https?:\/\/arxiv\.org\/abs\//i, '').replace(/v\d+$/i, '');
         const pdfUrl = `https://arxiv.org/pdf/${cleanId}.pdf`;
+        const proxyStreamUrl = `/api/aggregator/pdf-proxy?url=${encodeURIComponent(pdfUrl)}`;
 
         entries.push({
           id: `arxiv_${cleanId}`,
@@ -110,8 +123,8 @@ async function fetchArxiv(q: string, maxResults = 6): Promise<AggregatorItem[]> 
           published: published ? new Date(published).toLocaleDateString() : undefined,
           category: 'Scientific Preprint',
           readerType: 'pdf',
-          readUrl: pdfUrl,
-          externalUrl: rawId,
+          readUrl: proxyStreamUrl,
+          externalUrl: `https://arxiv.org/abs/${cleanId}`,
         });
       }
     }
@@ -616,4 +629,142 @@ aggregatorRouter.get('/github', authenticate, async (req: Request, res: Response
   }
   const items = await fetchGitHub(q, 8);
   res.status(200).json({ source: 'live', results: items });
+});
+
+// 7. Streaming PDF Proxy & Persistence (strips X-Frame-Options, enables in-browser reading & local caching)
+aggregatorRouter.get('/pdf-proxy', async (req: Request, res: Response) => {
+  const targetUrl = String(req.query.url || '').trim();
+  const download = req.query.download === 'true';
+
+  if (!targetUrl || (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://'))) {
+    res.status(400).json({ error: 'Bad Request', message: 'Valid url query param required' });
+    return;
+  }
+
+  // Derive a safe local cache filename
+  const urlHash = Buffer.from(targetUrl).toString('hex').slice(0, 32);
+  let rawFilename = 'document.pdf';
+  try {
+    const urlObj = new URL(targetUrl);
+    const pathnameParts = urlObj.pathname.split('/');
+    rawFilename = pathnameParts[pathnameParts.length - 1] || 'document.pdf';
+  } catch {
+    // fallback
+  }
+  const cleanFilename = rawFilename.endsWith('.pdf') ? rawFilename : `${rawFilename}.pdf`;
+  const cachedFilePath = path.join(PDF_CACHE_DIR, `${urlHash}_${cleanFilename}`);
+
+  // 1. Check if already persisted on disk
+  if (fs.existsSync(cachedFilePath)) {
+    try {
+      const fileBuffer = fs.readFileSync(cachedFilePath);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Length', fileBuffer.length.toString());
+      res.setHeader(
+        'Content-Disposition',
+        download ? `attachment; filename="${cleanFilename}"` : `inline; filename="${cleanFilename}"`
+      );
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.status(200).send(fileBuffer);
+      return;
+    } catch {
+      // Fallback to re-fetching if file read fails
+    }
+  }
+
+  // 2. Fetch from upstream and persist
+  try {
+    const upstream = await fetch(targetUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 FSS-IB-Library/1.0',
+        'Accept': 'application/pdf,*/*',
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: 'Failed to fetch upstream PDF', status: upstream.status });
+      return;
+    }
+
+    const contentType = upstream.headers.get('content-type') || 'application/pdf';
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+
+    // Persist to disk for high-speed subsequent access
+    try {
+      fs.writeFileSync(cachedFilePath, buffer);
+    } catch (writeErr) {
+      console.warn('Could not persist PDF to disk cache:', writeErr);
+    }
+
+    res.setHeader('Content-Type', contentType.includes('pdf') ? 'application/pdf' : contentType);
+    res.setHeader('Content-Length', buffer.length.toString());
+    res.setHeader(
+      'Content-Disposition',
+      download ? `attachment; filename="${cleanFilename}"` : `inline; filename="${cleanFilename}"`
+    );
+    res.removeHeader('X-Frame-Options');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+
+    res.status(200).send(buffer);
+  } catch (err: any) {
+    res.status(502).json({ error: 'Bad Gateway', message: err.message || 'Error fetching remote PDF' });
+  }
+});
+
+// 8. GitHub Raw File Proxy (Bypasses X-Frame-Options: DENY on github.com for native Jupyter Notebook & Code viewing)
+aggregatorRouter.get('/github-raw', async (req: Request, res: Response) => {
+  const inputUrl = String(req.query.url || '').trim();
+  if (!inputUrl || (!inputUrl.includes('github.com') && !inputUrl.includes('raw.githubusercontent.com'))) {
+    res.status(400).json({ error: 'Bad Request', message: 'Valid GitHub URL is required' });
+    return;
+  }
+
+  let rawUrl = inputUrl;
+  // Convert https://github.com/{owner}/{repo}/blob/{branch}/{path} -> https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}
+  if (rawUrl.includes('github.com/') && rawUrl.includes('/blob/')) {
+    rawUrl = rawUrl
+      .replace('https://github.com/', 'https://raw.githubusercontent.com/')
+      .replace('/blob/', '/');
+  } else if (rawUrl.includes('colab.research.google.com/github/')) {
+    rawUrl = rawUrl
+      .replace('https://colab.research.google.com/github/', 'https://raw.githubusercontent.com/')
+      .replace('/blob/', '/');
+  }
+
+  const cacheKey = `gh_raw_${rawUrl}`;
+  const cached = getCached(cacheKey);
+  if (cached) {
+    res.status(200).json(cached);
+    return;
+  }
+
+  try {
+    const upstream = await fetch(rawUrl, {
+      headers: { 'User-Agent': 'FSS-IB-E-Library/1.0' },
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: 'Failed to fetch raw GitHub file', status: upstream.status });
+      return;
+    }
+
+    const content = await upstream.text();
+    const filename = rawUrl.split('/').pop() || 'file';
+    const isNotebook = filename.toLowerCase().endsWith('.ipynb');
+
+    const payload = {
+      rawUrl,
+      filename,
+      isNotebook,
+      content: content.slice(0, 500_000), // Cap at 500KB for fast UI rendering
+    };
+
+    setCached(cacheKey, payload, 900);
+    res.status(200).json(payload);
+  } catch (err: any) {
+    res.status(502).json({ error: 'Bad Gateway', message: err.message || 'Failed to fetch GitHub raw content' });
+  }
 });

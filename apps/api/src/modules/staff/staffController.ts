@@ -200,9 +200,9 @@ export async function updateStaff(req: Request, res: Response): Promise<void> {
   const client = await pool.connect();
   try {
     const { id } = req.params;
-    const { role, department_id, level, status } = req.body;
+    const { full_name, email, role, department_id, level, status } = req.body;
 
-    const existing = await client.query('SELECT id, role, department_id, level, status FROM users WHERE id = $1', [id]);
+    const existing = await client.query('SELECT id, full_name, email, role, department_id, level, status FROM users WHERE id = $1', [id]);
     if (existing.rows.length === 0) {
       res.status(404).json({ error: 'Not Found', message: 'Staff member not found' });
       return;
@@ -218,19 +218,30 @@ export async function updateStaff(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
+    if (cleanEmail && cleanEmail !== existing.rows[0].email.toLowerCase()) {
+      const emailCheck = await client.query('SELECT id FROM users WHERE email = $1 AND id != $2', [cleanEmail, id]);
+      if (emailCheck.rows.length > 0) {
+        res.status(400).json({ error: 'Bad Request', message: 'Email address is already in use by another account.' });
+        return;
+      }
+    }
+
+    const updatedName = full_name ? String(full_name).trim() : existing.rows[0].full_name;
+    const updatedEmail = cleanEmail || existing.rows[0].email;
     const updatedRole = role || existing.rows[0].role;
-    const updatedDept = department_id !== undefined ? department_id : existing.rows[0].department_id;
-    const updatedLevel = level !== undefined ? level : existing.rows[0].level;
+    const updatedDept = department_id !== undefined ? (department_id ? Number(department_id) : null) : existing.rows[0].department_id;
+    const updatedLevel = level !== undefined ? (level ? Number(level) : null) : existing.rows[0].level;
     const updatedStatus = status || existing.rows[0].status;
 
     await client.query('BEGIN');
 
     const updateRes = await client.query(
       `UPDATE users
-       SET role = $1, department_id = $2, level = $3, status = $4, updated_at = NOW()
-       WHERE id = $5
+       SET full_name = $1, email = $2, role = $3, department_id = $4, level = $5, status = $6, updated_at = NOW()
+       WHERE id = $7
        RETURNING id, email, full_name, role, department_id, level, status, updated_at;`,
-      [updatedRole, updatedDept, updatedLevel, updatedStatus, id]
+      [updatedName, updatedEmail, updatedRole, updatedDept, updatedLevel, updatedStatus, id]
     );
 
     // Refresh user scopes if HOD or Level Coordinator

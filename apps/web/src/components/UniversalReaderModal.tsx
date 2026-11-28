@@ -29,6 +29,12 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
   const [proxyError, setProxyError] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<'EMBED' | 'DISTRACTION_FREE'>('EMBED');
 
+  // Native GitHub Raw & Jupyter Notebook Viewer state (bypasses X-Frame-Options: DENY)
+  const [githubData, setGithubData] = useState<{ rawUrl: string; filename: string; isNotebook: boolean; content: string } | null>(null);
+  const [githubLoading, setGithubLoading] = useState(false);
+  const [githubError, setGithubError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+
   // Keyboard shortcut: Escape to close
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -46,11 +52,13 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isFullscreen, onClose]);
 
-  // Load readable text for Gutenberg / News / Articles
+  // Load readable text for Gutenberg / News / Articles & Raw GitHub Notebooks/Code
   useEffect(() => {
     if (!isOpen || !item) {
       setProxyContent(null);
       setProxyError(null);
+      setGithubData(null);
+      setGithubError(null);
       return;
     }
 
@@ -76,6 +84,26 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
         .finally(() => {
           setProxyLoading(false);
         });
+    }
+
+    const targetGhUrl = item.readUrl || item.externalUrl || '';
+    const isGithubUrl = targetGhUrl.includes('github.com') || targetGhUrl.includes('raw.githubusercontent.com');
+    if (isGithubUrl) {
+      setGithubLoading(true);
+      setGithubError(null);
+      setGithubData(null);
+      api.get<{ rawUrl: string; filename: string; isNotebook: boolean; content: string }>(
+        `/aggregator/github-raw?url=${encodeURIComponent(targetGhUrl)}`
+      )
+        .then((res) => setGithubData(res))
+        .catch((err) => {
+          console.warn('GitHub raw fetch failed', err);
+          setGithubError('Unable to load raw GitHub content inline. Please open directly on GitHub or Google Colab.');
+        })
+        .finally(() => setGithubLoading(false));
+    } else {
+      setGithubData(null);
+      setGithubError(null);
     }
   }, [isOpen, item]);
 
@@ -137,7 +165,7 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
   };
 
   return (
-    <div className={`fixed inset-0 z-50 flex flex-col ${getThemeWrapperClass()} overflow-hidden animate-in fade-in duration-150`}>
+    <div className={`fixed inset-0 z-50 flex flex-col ${getThemeWrapperClass()} overflow-hidden animate-scale-in`}>
       {/* Top Header Bar */}
       <header className="flex items-center justify-between px-3 sm:px-6 py-3 bg-slate-900 text-white border-b border-slate-800 flex-shrink-0 gap-3">
         {/* Left: Close & Metadata */}
@@ -224,6 +252,33 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
             </button>
           </div>
 
+          {/* Open in New Tab / External Button */}
+          <a
+            href={item.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1 min-h-[36px]"
+            title="Open in new browser tab"
+          >
+            <span>↗</span>
+            <span className="hidden sm:inline">New Tab</span>
+          </a>
+
+          {/* Download PDF Button */}
+          <a
+            href={
+              item.readUrl.includes('/api/aggregator/pdf-proxy')
+                ? `${item.readUrl}&download=true`
+                : `/api/aggregator/pdf-proxy?url=${encodeURIComponent(item.readUrl)}&download=true`
+            }
+            download
+            className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1 min-h-[36px]"
+            title="Download & Persist PDF to local disk"
+          >
+            <span>📥</span>
+            <span className="hidden sm:inline">Download</span>
+          </a>
+
           {/* Copy Citation Button */}
           <button
             onClick={handleCopyCitation}
@@ -244,6 +299,39 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
           </button>
         </div>
       </header>
+
+      {/* arXiv Direct Guidance & Persistence Banner */}
+      {(item.source === 'arXiv' || item.readUrl.includes('arxiv') || item.externalUrl?.includes('arxiv')) && (
+        <div className="bg-amber-950/80 border-b border-amber-800/60 px-4 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-amber-200 shrink-0">
+          <div className="flex items-center gap-2">
+            <span>📑</span>
+            <span>
+              <strong>arXiv Scientific Preprint:</strong> arXiv restricts standard embedding. FSS-IB streams this document through our streaming PDF cache.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href={item.externalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded font-semibold text-[11px] flex items-center gap-1 transition-colors"
+            >
+              <span>↗ Open on arXiv (New Tab)</span>
+            </a>
+            <a
+              href={
+                item.readUrl.includes('/api/aggregator/pdf-proxy')
+                  ? `${item.readUrl}&download=true`
+                  : `/api/aggregator/pdf-proxy?url=${encodeURIComponent(item.readUrl)}&download=true`
+              }
+              download
+              className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded font-semibold text-[11px] flex items-center gap-1 border border-slate-700 transition-colors"
+            >
+              <span>📥 Download & Persist</span>
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Reader Body Area */}
       <main className="flex-1 overflow-hidden relative flex flex-col items-center justify-center p-2 sm:p-4">
@@ -307,9 +395,162 @@ export const UniversalReaderModal: React.FC<UniversalReaderModalProps> = ({
                   </div>
                 );
               }
+              const targetGhUrl = item.readUrl || item.externalUrl || '';
+              const isGithubUrl = targetGhUrl.includes('github.com') || targetGhUrl.includes('raw.githubusercontent.com');
+
+              if (isGithubUrl) {
+                const colabUrl = targetGhUrl.includes('github.com') && targetGhUrl.endsWith('.ipynb')
+                  ? `https://colab.research.google.com/github/${targetGhUrl.replace('https://github.com/', '')}`
+                  : null;
+
+                return (
+                  <div className="w-full h-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
+                    {/* GitHub Native Toolbar */}
+                    <div className="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span>{githubData?.isNotebook ? '📓' : '💻'}</span>
+                        <span className="font-mono font-bold text-emerald-400 truncate">
+                          {githubData?.filename || item.title}
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 hidden sm:inline">
+                          Native Raw Viewer
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {colabUrl && (
+                          <a
+                            href={colabUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                          >
+                            <span>🚀 Open in Colab</span>
+                          </a>
+                        )}
+                        {githubData?.content && (
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(githubData.content);
+                              setCopiedCode(true);
+                              setTimeout(() => setCopiedCode(false), 2000);
+                            }}
+                            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded font-semibold text-[11px] border border-slate-700 cursor-pointer"
+                          >
+                            {copiedCode ? '✓ Copied Raw' : '📋 Copy Raw'}
+                          </button>
+                        )}
+                        <a
+                          href={item.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded font-semibold text-[11px] border border-slate-700"
+                        >
+                          ↗ Open on GitHub
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Content Body */}
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                      {githubLoading ? (
+                        <div className="flex flex-col items-center justify-center py-20 space-y-3">
+                          <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                          <p className="text-xs text-slate-400">Fetching raw source from GitHub...</p>
+                        </div>
+                      ) : githubError ? (
+                        <div className="max-w-lg mx-auto text-center py-12 space-y-4 bg-slate-900 border border-slate-800 rounded-xl p-6">
+                          <p className="text-sm text-amber-300 font-semibold">{githubError}</p>
+                          <div className="flex justify-center gap-3">
+                            {colabUrl && (
+                              <a
+                                href={colabUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold"
+                              >
+                                🚀 Launch in Google Colab
+                              </a>
+                            )}
+                            <a
+                              href={item.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-4 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"
+                            >
+                              ↗ Open in New Tab
+                            </a>
+                          </div>
+                        </div>
+                      ) : githubData?.isNotebook ? (
+                        (() => {
+                          try {
+                            const nb = JSON.parse(githubData.content);
+                            const cells = Array.isArray(nb.cells) ? nb.cells : [];
+                            return (
+                              <div className="max-w-4xl mx-auto space-y-4">
+                                {cells.map((cell: any, idx: number) => {
+                                  const src = Array.isArray(cell.source) ? cell.source.join('') : String(cell.source || '');
+                                  if (cell.cell_type === 'markdown') {
+                                    return (
+                                      <div key={idx} className="bg-slate-900/70 border border-slate-800 rounded-lg p-4 text-sm text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
+                                        {src}
+                                      </div>
+                                    );
+                                  }
+                                  return (
+                                    <div key={idx} className="rounded-lg border border-slate-800 overflow-hidden bg-[#0d1117]">
+                                      <div className="bg-slate-900 px-3 py-1 text-[11px] font-mono text-slate-400 border-b border-slate-800 flex justify-between">
+                                        <span>In [{cell.execution_count ?? idx + 1}]:</span>
+                                        <span className="text-emerald-400">Python</span>
+                                      </div>
+                                      <pre className="p-3.5 text-xs font-mono text-slate-100 overflow-x-auto leading-relaxed m-0">
+                                        <code>{src}</code>
+                                      </pre>
+                                      {Array.isArray(cell.outputs) && cell.outputs.length > 0 && (
+                                        <div className="border-t border-slate-800 bg-slate-950 px-3.5 py-2 text-[11px] font-mono text-slate-400 overflow-x-auto">
+                                          {cell.outputs.slice(0, 3).map((out: any, oIdx: number) => {
+                                            const txt = Array.isArray(out.text)
+                                              ? out.text.join('')
+                                              : Array.isArray(out.data?.['text/plain'])
+                                              ? out.data['text/plain'].join('')
+                                              : '';
+                                            return txt ? <pre key={oIdx} className="m-0 whitespace-pre-wrap">{txt}</pre> : null;
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          } catch {
+                            return (
+                              <pre className="p-4 bg-slate-900 rounded-lg text-xs font-mono text-slate-200 overflow-x-auto">
+                                <code>{githubData.content}</code>
+                              </pre>
+                            );
+                          }
+                        })()
+                      ) : (
+                        <div className="max-w-5xl mx-auto rounded-lg border border-slate-800 bg-[#0d1117] overflow-hidden">
+                          <pre className="p-4 text-xs font-mono text-slate-100 overflow-x-auto leading-relaxed m-0">
+                            <code>{githubData?.content || ''}</code>
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              const isArxiv = item.source === 'arXiv' || item.readUrl.includes('arxiv.org');
+              const effectiveUrl = isArxiv && !item.readUrl.includes('/api/aggregator/pdf-proxy')
+                ? `/api/aggregator/pdf-proxy?url=${encodeURIComponent(item.readUrl)}`
+                : item.readUrl;
+
               return (
                 <iframe
-                  src={item.readUrl}
+                  src={effectiveUrl}
                   title={item.title}
                   className="w-full h-full flex-1 border-0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

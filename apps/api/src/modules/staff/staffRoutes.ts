@@ -17,4 +17,5 @@ staffRouter.use(requireRole('LIBRARIAN', 'REGISTRAR'));
 staffRouter.get('/', listStaff);
 staffRouter.post('/', createStaff);
 staffRouter.patch('/:id', updateStaff);
+staffRouter.put('/:id', updateStaff);
 staffRouter.post('/:id/reset-password', resetStaffPassword);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ReaderModal } from '../components/ReaderModal';
@@ -36,7 +37,16 @@ interface ThesisItem {
 
 export const InstitutionalRepository: React.FC = () => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'DISCOVERY' | 'SUBMIT' | 'REVIEW' | 'MY_SUBMISSIONS'>('DISCOVERY');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') as 'DISCOVERY' | 'SUBMIT' | 'REVIEW' | 'MY_SUBMISSIONS' | null;
+  const [activeTab, setActiveTab] = useState<'DISCOVERY' | 'SUBMIT' | 'REVIEW' | 'MY_SUBMISSIONS'>(
+    initialTab && ['DISCOVERY', 'SUBMIT', 'REVIEW', 'MY_SUBMISSIONS'].includes(initialTab) ? initialTab : 'DISCOVERY'
+  );
+
+  const handleTabChange = (tab: 'DISCOVERY' | 'SUBMIT' | 'REVIEW' | 'MY_SUBMISSIONS') => {
+    setActiveTab(tab);
+    setSearchParams({ tab });
+  };
 
   // Discovery State
   const [theses, setTheses] = useState<ThesisItem[]>([]);

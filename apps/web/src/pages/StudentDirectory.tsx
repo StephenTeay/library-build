@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from 'react';
+import { Pencil } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+
+const DEPARTMENTS = [
+  { id: 1, code: 'CS', name: 'Computer Science' },
+  { id: 2, code: 'AI', name: 'Artificial Intelligence' },
+  { id: 3, code: 'NCC', name: 'Networking & Cloud Computing' },
+  { id: 4, code: 'STA', name: 'Statistics' },
+  { id: 5, code: 'ACC', name: 'Accountancy' },
+  { id: 6, code: 'BA', name: 'Business Administration' },
+];
 
 interface Student {
   id: string;
@@ -46,23 +56,6 @@ interface StudentDetails {
   }>;
 }
 
-interface AvailableCourse {
-  id: number;
-  code: string;
-  title: string;
-  department_id?: number;
-  credit_units: number;
-}
-
-const DEPARTMENTS = [
-  { id: 1, code: 'CS', name: 'Computer Science' },
-  { id: 2, code: 'AI', name: 'Artificial Intelligence' },
-  { id: 3, code: 'NCC', name: 'Networking & Cloud Computing' },
-  { id: 4, code: 'STA', name: 'Statistics' },
-  { id: 5, code: 'ACC', name: 'Accountancy' },
-  { id: 6, code: 'BA', name: 'Business Administration' },
-];
-
 export const StudentDirectory: React.FC = () => {
   const { user } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
@@ -70,53 +63,17 @@ export const StudentDirectory: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
-  const [programmeFilter, setProgrammeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'SUSPENDED'>('ALL');
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  // Available catalog courses for enrollment
-  const [availableCourses, setAvailableCourses] = useState<AvailableCourse[]>([]);
-  const [selectedCourseToEnroll, setSelectedCourseToEnroll] = useState<string>('');
-  const [enrollSubmitting, setEnrollSubmitting] = useState(false);
 
   // Profile View Modal
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [studentDetails, setStudentDetails] = useState<StudentDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
-  // Add Student Modal
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [addForm, setAddForm] = useState({
-    full_name: '',
-    email: '',
-    matric_no: '',
-    department_id: user?.department_id || 1,
-    programme: 'ND' as 'ND' | 'HND',
-    level: 1,
-    entry_session: '2025/2026',
-    password: '',
-  });
-  const [addSubmitting, setAddSubmitting] = useState(false);
-
-  // Edit Student Modal
-  const [studentToEdit, setStudentToEdit] = useState<Student | null>(null);
-  const [editForm, setEditForm] = useState({
-    full_name: '',
-    email: '',
-    matric_no: '',
-    department_id: 1,
-    programme: 'ND' as 'ND' | 'HND',
-    level: 1,
-    entry_session: '2025/2026',
-  });
-  const [editSubmitting, setEditSubmitting] = useState(false);
-
   // Password Reset Credential Modal
   const [resetResult, setResetResult] = useState<{ email: string; tempPass: string; studentName: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
-
-  const isSuperAdmin = user && (user.role === 'LIBRARIAN' || user.role === 'REGISTRAR');
-  const canManage = isSuperAdmin || user?.role === 'HOD';
 
   const fetchStudents = async () => {
     try {
@@ -125,7 +82,6 @@ export const StudentDirectory: React.FC = () => {
       if (searchQuery.trim()) params.append('q', searchQuery.trim());
       if (departmentFilter !== 'ALL') params.append('department_id', departmentFilter);
       if (levelFilter !== 'ALL') params.append('level', levelFilter);
-      if (programmeFilter !== 'ALL') params.append('programme', programmeFilter);
       if (statusFilter !== 'ALL') params.append('status', statusFilter);
 
       const res = await api.get<{ students: Student[] }>(`/students?${params.toString()}`);
@@ -137,22 +93,9 @@ export const StudentDirectory: React.FC = () => {
     }
   };
 
-  const fetchCoursesList = async () => {
-    try {
-      const res = await api.get<{ courses: AvailableCourse[] }>('/courses');
-      setAvailableCourses(res.courses || []);
-    } catch (err) {
-      console.warn('Could not load course list for enrollment', err);
-    }
-  };
-
   useEffect(() => {
     fetchStudents();
-  }, [departmentFilter, levelFilter, programmeFilter, statusFilter]);
-
-  useEffect(() => {
-    fetchCoursesList();
-  }, []);
+  }, [departmentFilter, levelFilter, statusFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,95 +117,6 @@ export const StudentDirectory: React.FC = () => {
     }
   };
 
-  // Open Edit Modal
-  const handleOpenEdit = (student: Student) => {
-    setStudentToEdit(student);
-    setEditForm({
-      full_name: student.full_name,
-      email: student.email,
-      matric_no: student.matric_no || '',
-      department_id: student.department_id || 1,
-      programme: student.programme || 'ND',
-      level: student.level || 1,
-      entry_session: student.entry_session || '2025/2026',
-    });
-  };
-
-  // Handle Edit Submit
-  const handleEditSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!studentToEdit) return;
-
-    try {
-      setEditSubmitting(true);
-      const res = await api.put<{ message: string; student: Student }>(`/students/${studentToEdit.id}`, editForm);
-      setActionMessage({ type: 'success', text: res.message || 'Student profile updated successfully.' });
-      setStudentToEdit(null);
-      fetchStudents();
-      if (selectedStudentId === studentToEdit.id) {
-        handleOpenStudentDetails(studentToEdit.id);
-      }
-    } catch (err: any) {
-      setActionMessage({ type: 'error', text: err.message || 'Failed to update student profile.' });
-    } finally {
-      setEditSubmitting(false);
-    }
-  };
-
-  // Handle Add Student Submit
-  const handleAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!addForm.full_name || !addForm.email) {
-      setActionMessage({ type: 'error', text: 'Full name and email are required.' });
-      return;
-    }
-
-    try {
-      setAddSubmitting(true);
-      const res = await api.post<{ message: string; student: Student; tempPassword: string }>('/students', addForm);
-      setShowAddModal(false);
-      setAddForm({
-        full_name: '',
-        email: '',
-        matric_no: '',
-        department_id: user?.department_id || 1,
-        programme: 'ND',
-        level: 1,
-        entry_session: '2025/2026',
-        password: '',
-      });
-      setResetResult({
-        email: res.student.email,
-        studentName: res.student.full_name,
-        tempPass: res.tempPassword,
-      });
-      setActionMessage({ type: 'success', text: `Student account created for ${res.student.full_name}.` });
-      fetchStudents();
-    } catch (err: any) {
-      setActionMessage({ type: 'error', text: err.message || 'Failed to create student account.' });
-    } finally {
-      setAddSubmitting(false);
-    }
-  };
-
-  // Handle Delete Student
-  const handleDeleteStudent = async (student: Student) => {
-    const confirmText = `Are you sure you want to permanently delete student ${student.full_name} (${student.matric_no || student.email})? This action cannot be undone.`;
-    if (!window.confirm(confirmText)) return;
-
-    try {
-      const res = await api.delete<{ message: string }>(`/students/${student.id}`);
-      setActionMessage({ type: 'success', text: res.message || 'Student account deleted.' });
-      if (selectedStudentId === student.id) {
-        setSelectedStudentId(null);
-      }
-      fetchStudents();
-    } catch (err: any) {
-      setActionMessage({ type: 'error', text: err.message || 'Failed to delete student account.' });
-    }
-  };
-
-  // Handle Toggle Status (Activate / Suspend)
   const handleToggleStatus = async (student: Student) => {
     const newStatus = student.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     const confirmText = `Are you sure you want to change account status for ${student.full_name} (${student.matric_no || student.email}) to ${newStatus}?`;
@@ -283,7 +137,6 @@ export const StudentDirectory: React.FC = () => {
     }
   };
 
-  // Handle Reset Password
   const handleResetPassword = async (student: Student) => {
     const confirmText = `Reset password and generate a temporary password for ${student.full_name}?`;
     if (!window.confirm(confirmText)) return;
@@ -301,54 +154,58 @@ export const StudentDirectory: React.FC = () => {
     }
   };
 
-  // Handle Enroll into Course
-  const handleEnrollCourse = async () => {
-    if (!selectedStudentId || !selectedCourseToEnroll) return;
-    try {
-      setEnrollSubmitting(true);
-      const res = await api.post<{ message: string; enrollments: any[] }>(`/students/${selectedStudentId}/enroll`, {
-        course_id: Number(selectedCourseToEnroll),
-      });
-      if (studentDetails) {
-        setStudentDetails({
-          ...studentDetails,
-          enrollments: res.enrollments,
-        });
-      }
-      setSelectedCourseToEnroll('');
-      setActionMessage({ type: 'success', text: res.message || 'Student enrolled in course.' });
-      fetchStudents();
-    } catch (err: any) {
-      setActionMessage({ type: 'error', text: err.message || 'Failed to enroll student.' });
-    } finally {
-      setEnrollSubmitting(false);
-    }
-  };
-
-  // Handle Unenroll from Course
-  const handleUnenrollCourse = async (courseId: number, courseCode: string) => {
-    if (!selectedStudentId) return;
-    if (!window.confirm(`Unenroll student from ${courseCode}?`)) return;
-
-    try {
-      await api.delete(`/students/${selectedStudentId}/enroll/${courseId}`);
-      if (studentDetails) {
-        setStudentDetails({
-          ...studentDetails,
-          enrollments: studentDetails.enrollments.filter(e => e.id !== courseId),
-        });
-      }
-      setActionMessage({ type: 'success', text: `Unenrolled from ${courseCode}.` });
-      fetchStudents();
-    } catch (err: any) {
-      setActionMessage({ type: 'error', text: err.message || 'Failed to unenroll.' });
-    }
-  };
-
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(true);
     setTimeout(() => setCopiedKey(false), 2000);
+  };
+
+  // Edit Student Modal State
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editMatricNo, setEditMatricNo] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editDeptId, setEditDeptId] = useState<number | ''>('');
+  const [editProgramme, setEditProgramme] = useState<'ND' | 'HND'>('ND');
+  const [editLevel, setEditLevel] = useState<number>(1);
+  const [editSession, setEditSession] = useState('2025/2026');
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  const openEditModal = (s: Student) => {
+    setEditingStudent(s);
+    setEditFullName(s.full_name || '');
+    setEditMatricNo(s.matric_no || '');
+    setEditEmail(s.email || '');
+    setEditDeptId(s.department_id || 1);
+    setEditProgramme(s.programme || 'ND');
+    setEditLevel(s.level || 1);
+    setEditSession(s.entry_session || '2025/2026');
+  };
+
+  const handleUpdateStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudent) return;
+    setIsUpdating(true);
+    setActionMessage(null);
+
+    try {
+      await api.put(`/students/${editingStudent.id}`, {
+        full_name: editFullName.trim(),
+        matric_no: editMatricNo.trim() || null,
+        email: editEmail.trim(),
+        department_id: editDeptId ? Number(editDeptId) : undefined,
+        programme: editProgramme,
+        level: Number(editLevel),
+        entry_session: editSession.trim(),
+      });
+      setActionMessage({ type: 'success', text: `Updated academic profile for ${editFullName.trim()}.` });
+      setEditingStudent(null);
+      fetchStudents();
+    } catch (err: any) {
+      setActionMessage({ type: 'error', text: err.message || 'Failed to update student record.' });
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   const totalCount = students.length;
@@ -367,24 +224,14 @@ export const StudentDirectory: React.FC = () => {
             <span className="text-xs text-slate-500 font-medium">Federal School of Statistics, Ibadan</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-            Student Directory & Management
+            Student Directory
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            View all enrolled students, edit academic profiles, manage course enrollments, reset passwords, and audit library loans.
+            View enrolled students across departments, audit course enrollments, physical loans, and manage account statuses.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-          {canManage && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-900 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-2xs transition-colors cursor-pointer min-h-[40px]"
-            >
-              <span>➕</span>
-              <span>Add Single Student</span>
-            </button>
-          )}
-
+        <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             onClick={fetchStudents}
             className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold shadow-2xs transition-colors cursor-pointer min-h-[40px]"
@@ -398,11 +245,10 @@ export const StudentDirectory: React.FC = () => {
       {/* Action Notification Alert */}
       {actionMessage && (
         <div
-          className={`p-3.5 rounded-lg border text-xs sm:text-sm font-semibold flex items-center justify-between ${
-            actionMessage.type === 'success'
+          className={`p-3.5 rounded-lg border text-xs sm:text-sm font-semibold flex items-center justify-between ${actionMessage.type === 'success'
               ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
               : 'bg-rose-50 text-rose-900 border-rose-200'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2">
             <span>{actionMessage.type === 'success' ? '✓' : '⚠️'}</span>
@@ -425,9 +271,9 @@ export const StudentDirectory: React.FC = () => {
           <div className="text-[11px] text-emerald-600 mt-1">Verified with active portal access</div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-2xs">
-          <div className="text-rose-700 text-xs font-semibold uppercase tracking-wider">Suspended / Restricted</div>
+          <div className="text-rose-700 text-xs font-semibold uppercase tracking-wider">Suspended / Inactive</div>
           <div className="text-2xl sm:text-3xl font-extrabold text-rose-800 mt-1 tabular-nums">{suspendedCount}</div>
-          <div className="text-[11px] text-rose-600 mt-1">Accounts flagged or temporarily suspended</div>
+          <div className="text-[11px] text-rose-600 mt-1">Restricted or flagged accounts</div>
         </div>
       </div>
 
@@ -470,17 +316,6 @@ export const StudentDirectory: React.FC = () => {
             </select>
           )}
 
-          {/* Programme Filter */}
-          <select
-            value={programmeFilter}
-            onChange={(e) => setProgrammeFilter(e.target.value)}
-            className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800 min-h-[38px]"
-          >
-            <option value="ALL">All Programmes</option>
-            <option value="ND">National Diploma (ND)</option>
-            <option value="HND">Higher National Diploma (HND)</option>
-          </select>
-
           {/* Level Filter */}
           <select
             value={levelFilter}
@@ -499,11 +334,10 @@ export const StudentDirectory: React.FC = () => {
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                statusFilter === st
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${statusFilter === st
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+                }`}
             >
               {st === 'ALL' ? 'All Statuses' : st}
             </button>
@@ -524,15 +358,6 @@ export const StudentDirectory: React.FC = () => {
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
               No matriculated student accounts match the selected filters or search query.
             </p>
-            {canManage && (
-              <button
-                onClick={() => setShowAddModal(true)}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-900 text-white rounded-lg text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
-              >
-                <span>➕</span>
-                <span>Add Student Manually</span>
-              </button>
-            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -593,20 +418,28 @@ export const StudentDirectory: React.FC = () => {
 
                     <td className="py-3.5 px-4">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                          student.status === 'ACTIVE'
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${student.status === 'ACTIVE'
                             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                             : student.status === 'SUSPENDED'
-                            ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200'
-                        }`}
+                              ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          }`}
                       >
                         {student.status}
                       </span>
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => openEditModal(student)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md font-semibold text-xs transition-colors cursor-pointer"
+                          title="Edit Student Information"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+
                         <button
                           onClick={() => handleOpenStudentDetails(student.id)}
                           className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-semibold text-xs transition-colors cursor-pointer"
@@ -615,48 +448,23 @@ export const StudentDirectory: React.FC = () => {
                           Profile
                         </button>
 
-                        {canManage && (
-                          <button
-                            onClick={() => handleOpenEdit(student)}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-semibold text-xs transition-colors cursor-pointer"
-                            title="Edit Student Details"
-                          >
-                            Edit
-                          </button>
-                        )}
-
-                        {canManage && (
-                          <button
-                            onClick={() => handleToggleStatus(student)}
-                            className={`px-2.5 py-1.5 rounded-md font-semibold text-xs transition-colors cursor-pointer ${
-                              student.status === 'ACTIVE'
-                                ? 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                                : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+                        <button
+                          onClick={() => handleToggleStatus(student)}
+                          className={`px-2.5 py-1.5 rounded-md font-semibold text-xs transition-colors cursor-pointer ${student.status === 'ACTIVE'
+                              ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
                             }`}
-                          >
-                            {student.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                          </button>
-                        )}
+                        >
+                          {student.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                        </button>
 
-                        {canManage && (
-                          <button
-                            onClick={() => handleResetPassword(student)}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-semibold text-xs transition-colors cursor-pointer"
-                            title="Reset Temporary Password"
-                          >
-                            Reset Pwd
-                          </button>
-                        )}
-
-                        {isSuperAdmin && (
-                          <button
-                            onClick={() => handleDeleteStudent(student)}
-                            className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-md font-semibold text-xs transition-colors cursor-pointer"
-                            title="Delete Student Account"
-                          >
-                            Delete
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleResetPassword(student)}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-semibold text-xs transition-colors cursor-pointer"
+                          title="Reset Password"
+                        >
+                          Reset Pwd
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -666,278 +474,6 @@ export const StudentDirectory: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Add Single Student Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-              <div>
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-sm bg-emerald-900 text-white tracking-widest uppercase">
-                  Registrar / HOD Action
-                </span>
-                <h3 className="text-lg font-bold text-slate-900 mt-1">Add Single Student</h3>
-                <p className="text-xs text-slate-500">Create a new matriculated student account with automatic course enrollment.</p>
-              </div>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Babatunde Adeleke"
-                  value={addForm.full_name}
-                  onChange={(e) => setAddForm({ ...addForm, full_name: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Email Address *</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="student@fss.ng"
-                    value={addForm.email}
-                    onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Matric Number</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. FSS/CS/24/001"
-                    value={addForm.matric_no}
-                    onChange={(e) => setAddForm({ ...addForm, matric_no: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Department *</label>
-                  <select
-                    disabled={user?.role === 'HOD'}
-                    value={addForm.department_id}
-                    onChange={(e) => setAddForm({ ...addForm, department_id: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  >
-                    {DEPARTMENTS.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.code} - {dept.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Programme *</label>
-                  <select
-                    value={addForm.programme}
-                    onChange={(e) => setAddForm({ ...addForm, programme: e.target.value as 'ND' | 'HND' })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  >
-                    <option value="ND">National Diploma (ND)</option>
-                    <option value="HND">Higher National Diploma (HND)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Level *</label>
-                  <select
-                    value={addForm.level}
-                    onChange={(e) => setAddForm({ ...addForm, level: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  >
-                    <option value={1}>Level 1 (Year 1)</option>
-                    <option value={2}>Level 2 (Year 2)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Academic Entry Session</label>
-                  <input
-                    type="text"
-                    value={addForm.entry_session}
-                    onChange={(e) => setAddForm({ ...addForm, entry_session: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Initial Password (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="Leave blank to auto-generate"
-                    value={addForm.password}
-                    onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={addSubmitting}
-                  className="px-4 py-2 bg-emerald-900 hover:bg-emerald-800 text-white rounded-lg font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {addSubmitting ? 'Creating...' : 'Create Student'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Student Modal */}
-      {studentToEdit && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-              <div>
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-sm bg-slate-900 text-white tracking-widest uppercase">
-                  Update Student Record
-                </span>
-                <h3 className="text-lg font-bold text-slate-900 mt-1">Edit {studentToEdit.full_name}</h3>
-                <p className="text-xs text-slate-500">Modify student information, matric number, or programme level.</p>
-              </div>
-              <button
-                onClick={() => setStudentToEdit(null)}
-                className="text-slate-400 hover:text-slate-600 text-lg cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.full_name}
-                  onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Email Address *</label>
-                  <input
-                    type="email"
-                    required
-                    value={editForm.email}
-                    onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Matric Number</label>
-                  <input
-                    type="text"
-                    value={editForm.matric_no}
-                    onChange={(e) => setEditForm({ ...editForm, matric_no: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Department *</label>
-                  <select
-                    disabled={user?.role === 'HOD'}
-                    value={editForm.department_id}
-                    onChange={(e) => setEditForm({ ...editForm, department_id: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  >
-                    {DEPARTMENTS.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.code} - {dept.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Programme *</label>
-                  <select
-                    value={editForm.programme}
-                    onChange={(e) => setEditForm({ ...editForm, programme: e.target.value as 'ND' | 'HND' })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  >
-                    <option value="ND">National Diploma (ND)</option>
-                    <option value="HND">Higher National Diploma (HND)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Level *</label>
-                  <select
-                    value={editForm.level}
-                    onChange={(e) => setEditForm({ ...editForm, level: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
-                  >
-                    <option value={1}>Level 1 (Year 1)</option>
-                    <option value={2}>Level 2 (Year 2)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">Entry Session</label>
-                <input
-                  type="text"
-                  value={editForm.entry_session}
-                  onChange={(e) => setEditForm({ ...editForm, entry_session: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800 font-mono"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setStudentToEdit(null)}
-                  className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSubmitting}
-                  className="px-4 py-2 bg-emerald-900 hover:bg-emerald-800 text-white rounded-lg font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {editSubmitting ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Student Details & Profile Modal */}
       {selectedStudentId && (
@@ -989,15 +525,12 @@ export const StudentDirectory: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Enrolled Courses & Course Enrollment Manager */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>📚</span>
-                      <span>Enrolled Course Modules ({studentDetails.enrollments.length})</span>
-                    </h4>
-                  </div>
-
+                {/* Enrolled Courses */}
+                <div>
+                  <h4 className="font-bold text-slate-900 mb-2 flex items-center gap-1.5">
+                    <span>📚</span>
+                    <span>Enrolled Course Modules ({studentDetails.enrollments.length})</span>
+                  </h4>
                   {studentDetails.enrollments.length === 0 ? (
                     <p className="text-slate-500 italic bg-slate-50 p-3 rounded border border-slate-200">
                       No course modules enrolled yet.
@@ -1010,47 +543,9 @@ export const StudentDirectory: React.FC = () => {
                             <span className="font-mono font-bold text-emerald-900 mr-2">{enr.code}</span>
                             <span className="font-medium text-slate-800">{enr.title}</span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-slate-500 text-[11px] font-semibold">{enr.credit_units} Units</span>
-                            {canManage && (
-                              <button
-                                onClick={() => handleUnenrollCourse(enr.id, enr.code)}
-                                className="text-rose-600 hover:text-rose-800 p-1 text-xs cursor-pointer"
-                                title="Unenroll student from course"
-                              >
-                                ✕
-                              </button>
-                            )}
-                          </div>
+                          <span className="text-slate-500 text-[11px] font-semibold">{enr.credit_units} Units</span>
                         </div>
                       ))}
-                    </div>
-                  )}
-
-                  {/* Enroll in Additional Course Bar */}
-                  {canManage && (
-                    <div className="pt-2 flex items-center gap-2">
-                      <select
-                        value={selectedCourseToEnroll}
-                        onChange={(e) => setSelectedCourseToEnroll(e.target.value)}
-                        className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-800"
-                      >
-                        <option value="">-- Enroll student into another course --</option>
-                        {availableCourses
-                          .filter(c => !studentDetails.enrollments.some(e => e.id === c.id))
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.code} - {c.title} ({c.credit_units} CU)
-                            </option>
-                          ))}
-                      </select>
-                      <button
-                        onClick={handleEnrollCourse}
-                        disabled={!selectedCourseToEnroll || enrollSubmitting}
-                        className="px-3 py-1.5 bg-emerald-900 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        {enrollSubmitting ? 'Enrolling...' : 'Enroll'}
-                      </button>
                     </div>
                   )}
                 </div>
@@ -1073,9 +568,8 @@ export const StudentDirectory: React.FC = () => {
                             <div className="font-semibold text-slate-800">{loan.item_title}</div>
                             <div className="text-[11px] text-slate-500 font-mono">{loan.call_number} • Due: {new Date(loan.due_at).toLocaleDateString()}</div>
                           </div>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            loan.status === 'ACTIVE' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-                          }`}>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${loan.status === 'ACTIVE' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
+                            }`}>
                             {loan.status}
                           </span>
                         </div>
@@ -1086,19 +580,7 @@ export const StudentDirectory: React.FC = () => {
               </div>
             ) : null}
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-              {studentDetails && canManage ? (
-                <button
-                  onClick={() => {
-                    handleOpenEdit(studentDetails.student);
-                    setSelectedStudentId(null);
-                  }}
-                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold text-xs cursor-pointer"
-                >
-                  ✏️ Edit Profile Details
-                </button>
-              ) : <div />}
-
+            <div className="flex justify-end pt-3 border-t border-slate-100">
               <button
                 onClick={() => setSelectedStudentId(null)}
                 className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold text-xs transition-colors cursor-pointer min-h-[38px]"
@@ -1118,9 +600,9 @@ export const StudentDirectory: React.FC = () => {
               🔑
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900">Student Account Credentials</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900">Student Password Reset</h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Share this temporary login password with <strong>{resetResult.studentName}</strong>. They will be forced to choose a private password on first sign-in.
+                Share this temporary password with <strong>{resetResult.studentName}</strong>. They will be forced to change it upon signing in.
               </p>
             </div>
 
@@ -1151,6 +633,136 @@ export const StudentDirectory: React.FC = () => {
             >
               Done & Close
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Student Modal */}
+      {editingStudent && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900">Edit Student Information</h3>
+                <p className="text-xs text-slate-500">Update matric number, name, email, department, or programme level.</p>
+              </div>
+              <button
+                onClick={() => setEditingStudent(null)}
+                className="text-slate-400 hover:text-slate-700 text-xl font-bold p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateStudent} className="space-y-4 text-xs sm:text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Matriculation Number</label>
+                  <input
+                    type="text"
+                    value={editMatricNo}
+                    onChange={(e) => setEditMatricNo(e.target.value)}
+                    placeholder="e.g. FSS/CS/ND/25/001"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Institutional Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+                  <select
+                    value={editDeptId}
+                    onChange={(e) => setEditDeptId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({d.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Entry Session</label>
+                  <input
+                    type="text"
+                    value={editSession}
+                    onChange={(e) => setEditSession(e.target.value)}
+                    placeholder="2025/2026"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Programme</label>
+                  <select
+                    value={editProgramme}
+                    onChange={(e) => setEditProgramme(e.target.value as 'ND' | 'HND')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  >
+                    <option value="ND">National Diploma (ND)</option>
+                    <option value="HND">Higher National Diploma (HND)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Level / Year</label>
+                  <select
+                    value={editLevel}
+                    onChange={(e) => setEditLevel(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-800"
+                  >
+                    <option value={1}>Year 1</option>
+                    <option value={2}>Year 2</option>
+                    <option value={3}>Year 3</option>
+                    <option value={4}>Year 4</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudent(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdating}
+                  className="px-4 py-2 bg-emerald-900 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {isUpdating ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
